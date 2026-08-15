@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MakerSpaceHub – Login</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="logo">
+        <div class="logo-icon">🛠️</div>
+        <h2>MakerSpaceHub</h2>
+        <p>Campus MakerspaceHub</p>
+      </div>
+
+      <div id="loginError" class="alert alert-danger" style="display:none;"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" placeholder="student1 or staff1" value="student1" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Enter password" value="pass123" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Sign In</button>
+      </form>
+
+      <p style="margin-top:1.25rem; font-size:0.8rem; color:#6b7280; text-align:center;">
+        Demo accounts: <strong>student1 / pass123</strong> or <strong>staff1 / admin456</strong>
+      </p>
+    </div>
+  </div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const errorBox = document.getElementById('loginError');
+      const btn = document.getElementById('loginBtn');
+      errorBox.style.display = 'none';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          errorBox.textContent = data.message || 'Login failed';
+          errorBox.style.display = 'block';
+          btn.disabled = false;
+          return;
+        }
+
+        // Redirect based on the role the server assigned, not a client guess
+        window.location.href = data.user.role === 'staff' ? 'dashboard.html' : 'equipment.html';
+      } catch (err) {
+        errorBox.textContent = 'Login failed. Please check your username and password.';
+        errorBox.style.display = 'block';
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

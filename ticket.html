@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Report Issue – MakerSpaceHub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon">🛠️</div>
+      <div>
+        <h1>MakerSpaceHub</h1>
+        <div class="subtitle">Campus Makerspace</div>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="equipment.html">Equipment</a>
+      <a href="reserve.html">Reserve</a>
+      <a href="ticket.html" class="active">Report Issue</a>
+      <span class="user-badge" id="userBadge">Loading…</span>
+      <a href="index.html" id="logoutLink">Logout</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h2 class="page-title">Submit Maintenance Ticket</h2>
+    <p class="page-desc">Report a problem with any makerspace equipment. Staff will be notified and the item will be marked under maintenance.</p>
+
+    <div class="alert alert-danger" id="ticketError" style="display:none;"></div>
+
+    <div class="card" style="max-width:520px;">
+      <form id="ticketForm">
+        <div class="form-group">
+          <label for="equipment">Equipment</label>
+          <select id="equipment" required>
+            <option value="">Loading equipment…</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="priority">Priority</label>
+          <select id="priority">
+            <option value="Low">Low</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="High">High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="description">Describe the Problem</label>
+          <textarea id="description" required placeholder="What is wrong? When did it start? Any error messages?"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="ticketBtn">Submit Ticket</button>
+      </form>
+    </div>
+
+    <div id="result" style="display:none;" class="alert alert-success">
+      Maintenance ticket submitted successfully. The equipment has been marked as <strong>Maintenance</strong> and staff have been notified.
+      <br><br>
+      <a href="equipment.html" class="btn btn-outline btn-sm">Back to Equipment</a>
+    </div>
+
+    <h2 class="page-title" style="margin-top:2rem; font-size:1.15rem;">Your Reported Tickets</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Equipment</th>
+            <th>Description</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Reported</th>
+          </tr>
+        </thead>
+        <tbody id="ticketsBody">
+          <tr><td colspan="5">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="demo-note">MakerSpaceHub Prototype</p>
+  </div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    async function requireLogin() {
+      const res = await fetch('/api/me', { credentials: 'include' });
+      if (!res.ok) {
+        window.location.href = 'index.html';
+        return null;
+      }
+      const data = await res.json();
+      return data.user;
+    }
+
+    function ticketBadgeClass(status) {
+      if (status === 'Open') return 'badge-open';
+      if (status === 'In Progress') return 'badge-progress';
+      return 'badge-resolved'; // Resolved / Closed
+    }
+
+    async function loadEquipmentOptions() {
+      const select = document.getElementById('equipment');
+      try {
+        const res = await fetch('/api/equipment', { credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load equipment');
+        select.innerHTML = '<option value="">Select equipment...</option>' +
+          data.equipment.map(eq => `<option value="${eq.id}">${eq.name}</option>`).join('');
+      } catch (err) {
+        const errorBox = document.getElementById('ticketError');
+        errorBox.textContent = 'Could not load equipment from the server: ' + err.message;
+        errorBox.style.display = 'block';
+      }
+    }
+
+    async function loadMyTickets() {
+      const tbody = document.getElementById('ticketsBody');
+      try {
+        const res = await fetch('/api/tickets', { credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load tickets');
+
+        if (data.tickets.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5">No tickets reported yet.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.tickets.map(t => `
+          <tr>
+            <td>${t.equipment_name}</td>
+            <td>${t.description}</td>
+            <td>${t.priority}</td>
+            <td><span class="badge ${ticketBadgeClass(t.status)}">${t.status}</span></td>
+            <td>${t.created_at}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5">Could not load tickets: ${err.message}</td></tr>`;
+      }
+    }
+
+    async function init() {
+      const user = await requireLogin();
+      if (!user) return;
+      document.getElementById('userBadge').textContent = `${user.name} (${user.role})`;
+      await loadEquipmentOptions();
+      await loadMyTickets();
+    }
+
+    document.getElementById('ticketForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      const equipment_id = document.getElementById('equipment').value;
+      const priority = document.getElementById('priority').value;
+      const description = document.getElementById('description').value.trim();
+      const errorBox = document.getElementById('ticketError');
+      const btn = document.getElementById('ticketBtn');
+      errorBox.style.display = 'none';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ equipment_id, description, priority })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          errorBox.textContent = data.message || 'Could not submit ticket';
+          errorBox.style.display = 'block';
+          btn.disabled = false;
+          return;
+        }
+
+        document.getElementById('ticketForm').style.display = 'none';
+        document.getElementById('result').style.display = 'block';
+        loadMyTickets();
+      } catch (err) {
+        errorBox.textContent = 'Could not reach the server.';
+        errorBox.style.display = 'block';
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('logoutLink').addEventListener('click', async function(e) {
+      e.preventDefault();
+      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

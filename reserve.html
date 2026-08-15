@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Make Reservation – MakerSpaceHub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon">🛠️</div>
+      <div>
+        <h1>MakerSpaceHub</h1>
+        <div class="subtitle">Campus Makerspace</div>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="equipment.html">Equipment</a>
+      <a href="reserve.html" class="active">Reserve</a>
+      <a href="ticket.html">Report Issue</a>
+      <span class="user-badge" id="userBadge">Loading…</span>
+      <a href="index.html" id="logoutLink">Logout</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h2 class="page-title">Make a Reservation</h2>
+    <p class="page-desc">Select equipment and choose your time slot. Only Available items can be reserved.</p>
+
+    <div class="alert alert-danger" id="reserveError" style="display:none;"></div>
+
+    <div class="card" style="max-width:520px;">
+      <form id="reserveForm">
+        <div class="form-group">
+          <label for="equipment">Equipment</label>
+          <select id="equipment" required>
+            <option value="">Loading available equipment…</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="start">Start Time</label>
+            <input type="datetime-local" id="start" required>
+          </div>
+          <div class="form-group">
+            <label for="end">End Time</label>
+            <input type="datetime-local" id="end" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="notes">Notes (optional)</label>
+          <textarea id="notes" placeholder="Project name or special requirements..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="reserveBtn">Confirm Reservation</button>
+      </form>
+    </div>
+
+    <div id="result" style="display:none;" class="alert alert-success">
+      Reservation created successfully! Equipment status has been updated to <strong>Reserved</strong>.
+      <br><br>
+      <a href="equipment.html" class="btn btn-outline btn-sm">Back to Equipment</a>
+    </div>
+
+    <p class="demo-note">MakerSpaceHub Prototype • Student View</p>
+  </div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    async function requireLogin() {
+      const res = await fetch('/api/me', { credentials: 'include' });
+      if (!res.ok) {
+        window.location.href = 'index.html';
+        return null;
+      }
+      const data = await res.json();
+      return data.user;
+    }
+
+    async function loadAvailableEquipment() {
+      const select = document.getElementById('equipment');
+      try {
+        const res = await fetch('/api/equipment/available', { credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load equipment');
+
+        select.innerHTML = '<option value="">Select equipment...</option>' +
+          data.equipment.map(eq => `<option value="${eq.id}">${eq.name} (Available)</option>`).join('');
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('id')) select.value = params.get('id');
+      } catch (err) {
+        const errorBox = document.getElementById('reserveError');
+        errorBox.textContent = 'Could not load equipment from the server: ' + err.message;
+        errorBox.style.display = 'block';
+      }
+    }
+
+    async function init() {
+      const user = await requireLogin();
+      if (!user) return;
+      document.getElementById('userBadge').textContent = `${user.name} (${user.role})`;
+      await loadAvailableEquipment();
+    }
+
+    document.getElementById('reserveForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      const equipment_id = document.getElementById('equipment').value;
+      const start_time = document.getElementById('start').value;
+      const end_time = document.getElementById('end').value;
+      const notes = document.getElementById('notes').value;
+      const errorBox = document.getElementById('reserveError');
+      const btn = document.getElementById('reserveBtn');
+      errorBox.style.display = 'none';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/reservations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ equipment_id, start_time, end_time, notes })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          errorBox.textContent = data.message || 'Could not create reservation';
+          errorBox.style.display = 'block';
+          btn.disabled = false;
+          return;
+        }
+
+        document.getElementById('reserveForm').style.display = 'none';
+        document.getElementById('result').style.display = 'block';
+      } catch (err) {
+        errorBox.textContent = 'Could not reach the server.';
+        errorBox.style.display = 'block';
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('logoutLink').addEventListener('click', async function(e) {
+      e.preventDefault();
+      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

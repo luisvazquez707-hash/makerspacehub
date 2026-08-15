@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Equipment – MakerSpaceHub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon">🛠️</div>
+      <div>
+        <h1>MakerSpaceHub</h1>
+        <div class="subtitle">Campus Makerspace</div>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="equipment.html" class="active">Equipment</a>
+      <a href="reserve.html">Reserve</a>
+      <a href="ticket.html">Report Issue</a>
+      <span class="user-badge" id="userBadge">Loading…</span>
+      <a href="index.html" id="logoutLink">Logout</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h2 class="page-title">Available Equipment</h2>
+    <p class="page-desc">Browse makerspace tools and check current status. Reserve available items for your project.</p>
+
+    <div class="alert alert-info" id="welcome">
+      Welcome back! Select an available item and click <strong>Reserve</strong> to book it.
+    </div>
+
+    <div class="alert alert-danger" id="loadError" style="display:none;"></div>
+
+    <div class="equipment-grid" id="equipmentGrid">
+      <!-- Populated by JS from /api/equipment -->
+    </div>
+
+    <p class="demo-note">MakerSpaceHub Prototype • Student View</p>
+  </div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    async function requireLogin() {
+      const res = await fetch('/api/me', { credentials: 'include' });
+      if (!res.ok) {
+        window.location.href = 'index.html';
+        return null;
+      }
+      const data = await res.json();
+      return data.user;
+    }
+
+    function renderEquipment(equipment) {
+      const grid = document.getElementById('equipmentGrid');
+      grid.innerHTML = '';
+      equipment.forEach(eq => {
+        const badgeClass = eq.status === 'Available' ? 'badge-available' :
+                           eq.status === 'Reserved' ? 'badge-reserved' : 'badge-maintenance';
+        const canReserve = eq.status === 'Available';
+        const card = document.createElement('div');
+        card.className = 'equipment-card';
+        card.innerHTML = `
+          <div class="card-top">
+            <div class="eq-name">${eq.name}</div>
+            <div class="eq-category">${eq.category} • ID ${eq.id}</div>
+          </div>
+          <div class="card-bottom">
+            <span class="badge ${badgeClass}">${eq.status}</span>
+            ${canReserve
+              ? `<a href="reserve.html?id=${eq.id}&name=${encodeURIComponent(eq.name)}" class="btn btn-primary btn-sm">Reserve</a>`
+              : `<button class="btn btn-outline btn-sm" disabled>Unavailable</button>`}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function init() {
+      const user = await requireLogin();
+      if (!user) return;
+      document.getElementById('userBadge').textContent = `${user.name} (${user.role})`;
+
+      try {
+        const res = await fetch('/api/equipment', { credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load equipment');
+        renderEquipment(data.equipment);
+      } catch (err) {
+        document.getElementById('loadError').textContent = 'Could not load equipment from the server: ' + err.message;
+        document.getElementById('loadError').style.display = 'block';
+      }
+    }
+
+    document.getElementById('logoutLink').addEventListener('click', async function(e) {
+      e.preventDefault();
+      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

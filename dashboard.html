@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Dashboard – MakerSpaceHub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon">🛠️</div>
+      <div>
+        <h1>MakerSpaceHub</h1>
+        <div class="subtitle">Campus Makerspace</div>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="dashboard.html" class="active">Dashboard</a>
+      <a href="equipment.html">Equipment</a>
+      <a href="ticket.html">Report Issue</a>
+      <span class="user-badge" id="userBadge">Loading…</span>
+      <a href="index.html" id="logoutLink">Logout</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h2 class="page-title">Staff Dashboard</h2>
+    <p class="page-desc">Live view of equipment status, reservations, and maintenance tickets from the server.</p>
+
+    <div class="alert alert-danger" id="dashError" style="display:none;"></div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-value" id="statAvailable">–</div>
+        <div class="stat-label">Available Equipment</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statReserved">–</div>
+        <div class="stat-label">Reserved Equipment</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statMaintenance">–</div>
+        <div class="stat-label">In Maintenance</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statOpenTickets">–</div>
+        <div class="stat-label">Open Tickets</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Equipment Status</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Category</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="equipmentBody">
+            <tr><td colspan="3">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>All Reservations</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Equipment</th>
+              <th>Student</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Notes</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="reservationsBody">
+            <tr><td colspan="6">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Maintenance Tickets</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Equipment</th>
+              <th>Description</th>
+              <th>Priority</th>
+              <th>Reported By</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody id="ticketsBody">
+            <tr><td colspan="6">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="demo-note">MakerSpaceHub Prototype Staff View</p>
+  </div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    const STATUS_OPTIONS = ["Open", "In Progress", "Resolved", "Closed"];
+
+    function equipBadgeClass(status) {
+      if (status === 'Available') return 'badge-available';
+      if (status === 'Reserved') return 'badge-reserved';
+      return 'badge-maintenance';
+    }
+
+    function ticketBadgeClass(status) {
+      if (status === 'Open') return 'badge-open';
+      if (status === 'In Progress') return 'badge-progress';
+      return 'badge-resolved'; // Resolved / Closed
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('dashError');
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    async function requireStaff() {
+      const res = await fetch('/api/me', { credentials: 'include' });
+      if (!res.ok) {
+        window.location.href = 'index.html';
+        return null;
+      }
+      const data = await res.json();
+      if (data.user.role !== 'staff') {
+        // Non-staff shouldn't see the staff dashboard
+        window.location.href = 'equipment.html';
+        return null;
+      }
+      return data.user;
+    }
+
+    async function loadStats() {
+      const res = await fetch('/api/stats', { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load stats');
+      document.getElementById('statAvailable').textContent = data.stats.available;
+      document.getElementById('statReserved').textContent = data.stats.reserved;
+      document.getElementById('statMaintenance').textContent = data.stats.maintenance;
+      document.getElementById('statOpenTickets').textContent = data.stats.open_tickets;
+    }
+
+    async function loadEquipment() {
+      const res = await fetch('/api/equipment', { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load equipment');
+      const tbody = document.getElementById('equipmentBody');
+      tbody.innerHTML = data.equipment.map(eq => `
+        <tr>
+          <td>${eq.name}</td>
+          <td>${eq.category}</td>
+          <td><span class="badge ${equipBadgeClass(eq.status)}">${eq.status}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadReservations() {
+      const res = await fetch('/api/reservations', { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load reservations');
+      const tbody = document.getElementById('reservationsBody');
+      if (data.reservations.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">No reservations yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.reservations.map(r => `
+        <tr>
+          <td>${r.equipment_name}</td>
+          <td>${r.user_name}</td>
+          <td>${r.start_time}</td>
+          <td>${r.end_time}</td>
+          <td>${r.notes || '-'}</td>
+          <td><span class="badge badge-reserved">${r.status}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadTickets() {
+      const res = await fetch('/api/tickets', { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load tickets');
+      const tbody = document.getElementById('ticketsBody');
+      if (data.tickets.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6">No maintenance tickets.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.tickets.map(t => `
+        <tr>
+          <td>${t.equipment_name}</td>
+          <td>${t.description}</td>
+          <td>${t.priority}</td>
+          <td>${t.reported_by_name}</td>
+          <td><span class="badge ${ticketBadgeClass(t.status)}">${t.status}</span></td>
+          <td>
+            <select onchange="updateTicketStatus(${t.id}, this.value)">
+              ${STATUS_OPTIONS.map(s => `<option value="${s}" ${s === t.status ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function updateTicketStatus(ticketId, newStatus) {
+      try {
+        const res = await fetch(`/api/tickets/${ticketId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ status: newStatus })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update ticket');
+        await Promise.all([loadTickets(), loadEquipment(), loadStats()]);
+      } catch (err) {
+        showError('Could not update ticket: ' + err.message);
+      }
+    }
+
+    async function init() {
+      const user = await requireStaff();
+      if (!user) return;
+      document.getElementById('userBadge').textContent = `${user.name} (${user.role})`;
+
+      try {
+        await Promise.all([loadStats(), loadEquipment(), loadReservations(), loadTickets()]);
+      } catch (err) {
+        showError('Could not load dashboard data from the server: ' + err.message);
+      }
+    }
+
+    document.getElementById('logoutLink').addEventListener('click', async function(e) {
+      e.preventDefault();
+      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>
